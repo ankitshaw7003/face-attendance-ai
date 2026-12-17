@@ -1,4 +1,3 @@
-
 """Reliable face encoding, enrollment, and identity matching."""
 
 from __future__ import annotations
@@ -121,15 +120,11 @@ class FaceRecognitionEngine:
         root = Path(directory).expanduser()
 
         if not root.is_dir():
-            raise FileNotFoundError(
-                f"Known-face directory does not exist: {root}"
-            )
+            raise FileNotFoundError(f"Known-face directory does not exist: {root}")
 
         staged_identities: list[KnownIdentity] = []
 
-        person_directories = sorted(
-            path for path in root.iterdir() if path.is_dir()
-        )
+        person_directories = sorted(path for path in root.iterdir() if path.is_dir())
 
         for person_directory in person_directories:
             person_name = person_directory.name.strip()
@@ -137,8 +132,7 @@ class FaceRecognitionEngine:
             image_files = sorted(
                 path
                 for path in person_directory.iterdir()
-                if path.is_file()
-                and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS
+                if path.is_file() and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS
             )
 
             for image_path in image_files:
@@ -146,9 +140,7 @@ class FaceRecognitionEngine:
                 staged_identities.append(identity)
 
         if not staged_identities:
-            raise ValueError(
-                f"No usable enrollment images found in {root}."
-            )
+            raise ValueError(f"No usable enrollment images found in {root}.")
 
         self.known_identities = staged_identities
         return len(staged_identities)
@@ -181,11 +173,7 @@ class FaceRecognitionEngine:
         is_known = best_distance <= self.tolerance
 
         return FaceMatch(
-            name=(
-                self.known_identities[best_index].name
-                if is_known
-                else "Unknown"
-            ),
+            name=(self.known_identities[best_index].name if is_known else "Unknown"),
             distance=best_distance,
             is_known=is_known,
         )
@@ -230,4 +218,3 @@ class FaceRecognitionEngine:
             )
 
         return detections
-

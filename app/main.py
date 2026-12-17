@@ -33,9 +33,7 @@ def main() -> int:
             detection_model=config.detection_model,
         )
 
-        identity_count = engine.load_known_faces(
-            config.known_faces_dir
-        )
+        identity_count = engine.load_known_faces(config.known_faces_dir)
 
         logger.info(
             "Successfully loaded %d enrollment image(s).",

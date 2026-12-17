@@ -40,18 +40,18 @@ class AppConfig:
             )
         ).expanduser()
 
-        camera_index = int(
-            os.getenv("FACE_ATTENDANCE_CAMERA_INDEX", "0")
-        )
+        camera_index = int(os.getenv("FACE_ATTENDANCE_CAMERA_INDEX", "0"))
 
-        tolerance = float(
-            os.getenv("FACE_ATTENDANCE_TOLERANCE", "0.48")
-        )
+        tolerance = float(os.getenv("FACE_ATTENDANCE_TOLERANCE", "0.48"))
 
-        detection_model = os.getenv(
-            "FACE_ATTENDANCE_DETECTION_MODEL",
-            "hog",
-        ).strip().lower()
+        detection_model = (
+            os.getenv(
+                "FACE_ATTENDANCE_DETECTION_MODEL",
+                "hog",
+            )
+            .strip()
+            .lower()
+        )
 
         window_name = os.getenv(
             "FACE_ATTENDANCE_WINDOW_NAME",

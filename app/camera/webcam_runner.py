@@ -37,11 +37,7 @@ class WebcamRunner:
     ) -> None:
         """Draw a color-coded bounding box and identity label."""
 
-        color = (
-            KNOWN_COLOR
-            if detection.match.is_known
-            else UNKNOWN_COLOR
-        )
+        color = KNOWN_COLOR if detection.match.is_known else UNKNOWN_COLOR
 
         cv2.rectangle(
             frame,
@@ -51,10 +47,7 @@ class WebcamRunner:
             2,
         )
 
-        label = (
-            f"{detection.match.name} "
-            f"({detection.match.distance:.2f})"
-        )
+        label = f"{detection.match.name} ({detection.match.distance:.2f})"
 
         label_y = max(detection.top - 10, 20)
 
@@ -83,9 +76,7 @@ class WebcamRunner:
 
         if not capture.isOpened():
             capture.release()
-            raise RuntimeError(
-                f"Unable to open webcam at index {self.camera_index}."
-            )
+            raise RuntimeError(f"Unable to open webcam at index {self.camera_index}.")
 
         processed_frames = 0
 

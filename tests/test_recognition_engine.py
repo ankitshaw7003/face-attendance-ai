@@ -1,4 +1,3 @@
-
 """Unit tests for face enrollment and identity matching."""
 
 import numpy as np
@@ -71,9 +70,7 @@ def test_matching_encoding_returns_known_identity(
 ) -> None:
     reference = np.zeros(128)
 
-    engine.known_identities = [
-        KnownIdentity(name="Alice", encoding=reference)
-    ]
+    engine.known_identities = [KnownIdentity(name="Alice", encoding=reference)]
 
     result = engine.identify(reference)
 
@@ -88,9 +85,7 @@ def test_distant_encoding_returns_unknown(
     reference = np.zeros(128)
     candidate = np.ones(128)
 
-    engine.known_identities = [
-        KnownIdentity(name="Alice", encoding=reference)
-    ]
+    engine.known_identities = [KnownIdentity(name="Alice", encoding=reference)]
 
     result = engine.identify(candidate)
 
@@ -119,4 +114,3 @@ def test_missing_enrollment_directory_raises(
 ) -> None:
     with pytest.raises(FileNotFoundError):
         engine.load_known_faces(tmp_path / "missing")
-
