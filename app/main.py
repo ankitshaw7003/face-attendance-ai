@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 
+from app.attendance.recorder import AttendanceRecorder
 from app.camera.webcam_runner import WebcamRunner
-from app.core.config import AppConfig
+from app.core.config import PROJECT_ROOT, AppConfig
 from app.recognition.engine import FaceRecognitionEngine
 
 logging.basicConfig(
@@ -15,18 +16,17 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+ATTENDANCE_CSV_PATH = PROJECT_ROOT / "data" / "attendance" / "attendance.csv"
+
 
 def main() -> int:
-    """Load known identities and start real-time webcam recognition."""
+    """Load known identities and run webcam recognition with attendance."""
 
     try:
         config = AppConfig.from_environment()
 
         logger.info("Starting Face Attendance AI")
-        logger.info(
-            "Loading registered faces from: %s",
-            config.known_faces_dir,
-        )
+        logger.info("Loading registered faces from: %s", config.known_faces_dir)
 
         engine = FaceRecognitionEngine(
             tolerance=config.tolerance,
@@ -35,15 +35,26 @@ def main() -> int:
 
         identity_count = engine.load_known_faces(config.known_faces_dir)
 
-        logger.info(
-            "Successfully loaded %d enrollment image(s).",
-            identity_count,
-        )
+        logger.info("Successfully loaded %d enrollment image(s).", identity_count)
+
+        recorder = AttendanceRecorder(ATTENDANCE_CSV_PATH)
+        logger.info("Attendance CSV: %s", ATTENDANCE_CSV_PATH)
+
+        def record_attendance(name: str) -> bool:
+            recorded = recorder.record(name)
+
+            if recorded:
+                logger.info("Attendance recorded for %s", name)
+            else:
+                logger.info("Attendance already recorded today for %s", name)
+
+            return recorded
 
         runner = WebcamRunner(
             engine=engine,
             camera_index=config.camera_index,
             window_name=config.window_name,
+            attendance_callback=record_attendance,
         )
 
         logger.info("Starting webcam. Press Q to exit.")
