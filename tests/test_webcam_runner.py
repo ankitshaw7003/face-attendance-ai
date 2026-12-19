@@ -136,3 +136,74 @@ def test_runner_rejects_negative_camera_index():
             engine=Mock(spec=FaceRecognitionEngine),
             camera_index=-1,
         )
+
+
+def test_runner_stops_on_invalid_frame_and_releases_camera(monkeypatch):
+    invalid_frame = np.zeros((100, 100), dtype=np.uint8)
+    capture = FakeCapture([invalid_frame])
+
+    runner = WebcamRunner(
+        engine=Mock(spec=FaceRecognitionEngine),
+        capture_factory=lambda _: capture,
+    )
+
+    monkeypatch.setattr(
+        "app.camera.webcam_runner.cv2.destroyWindow",
+        lambda _: None,
+    )
+
+    assert runner.run() == 0
+    assert capture.released
+
+
+def test_runner_reports_camera_factory_os_error():
+    def failing_factory(_):
+        raise OSError("camera permission denied")
+
+    runner = WebcamRunner(
+        engine=Mock(spec=FaceRecognitionEngine),
+        capture_factory=failing_factory,
+    )
+
+    with pytest.raises(RuntimeError, match="Unable to initialize webcam"):
+        runner.run()
+
+
+def test_runner_reports_missing_capture():
+    runner = WebcamRunner(
+        engine=Mock(spec=FaceRecognitionEngine),
+        capture_factory=lambda _: None,
+    )
+
+    with pytest.raises(RuntimeError, match="returned no capture"):
+        runner.run()
+
+
+def test_runner_cleanup_does_not_mask_processing_error(
+    monkeypatch,
+    fake_frame,
+):
+    capture = FakeCapture([fake_frame])
+    engine = Mock(spec=FaceRecognitionEngine)
+    engine.recognize_frame.side_effect = RuntimeError("recognition failure")
+
+    runner = WebcamRunner(
+        engine=engine,
+        capture_factory=lambda _: capture,
+    )
+
+    monkeypatch.setattr(
+        "app.camera.webcam_runner.cv2.cvtColor",
+        lambda frame, _: frame,
+    )
+    monkeypatch.setattr(
+        "app.camera.webcam_runner.cv2.destroyWindow",
+        lambda _: (_ for _ in ()).throw(
+            __import__("cv2").error("window already closed")
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="recognition failure"):
+        runner.run()
+
+    assert capture.released
