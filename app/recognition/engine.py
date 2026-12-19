@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
 import face_recognition
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 SUPPORTED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 ENCODING_DIMENSION = 128
@@ -115,6 +118,10 @@ class FaceRecognitionEngine:
 
         Existing identities are replaced only after a complete successful
         loading pass, preventing partial enrollment after a failure.
+
+        An existing empty directory is a valid preview-only configuration.
+        The camera can run and classify detected people as Unknown until
+        enrollment images are added.
         """
 
         root = Path(directory).expanduser()
@@ -124,7 +131,9 @@ class FaceRecognitionEngine:
 
         staged_identities: list[KnownIdentity] = []
 
-        person_directories = sorted(path for path in root.iterdir() if path.is_dir())
+        person_directories = sorted(
+            path for path in root.iterdir() if path.is_dir()
+        )
 
         for person_directory in person_directories:
             person_name = person_directory.name.strip()
@@ -132,17 +141,30 @@ class FaceRecognitionEngine:
             image_files = sorted(
                 path
                 for path in person_directory.iterdir()
-                if path.is_file() and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS
+                if path.is_file()
+                and path.suffix.lower() in SUPPORTED_IMAGE_EXTENSIONS
             )
 
             for image_path in image_files:
                 identity = self.enroll_image(person_name, image_path)
                 staged_identities.append(identity)
 
-        if not staged_identities:
-            raise ValueError(f"No usable enrollment images found in {root}.")
-
         self.known_identities = staged_identities
+
+        if not staged_identities:
+            logger.warning(
+                "No enrollment images found in %s. "
+                "Starting in preview-only mode; detected faces will be Unknown.",
+                root,
+            )
+            return 0
+
+        logger.info(
+            "Loaded %d enrollment image(s) from %s.",
+            len(staged_identities),
+            root,
+        )
+
         return len(staged_identities)
 
     def identify(self, face_encoding: np.ndarray) -> FaceMatch:
@@ -173,7 +195,11 @@ class FaceRecognitionEngine:
         is_known = best_distance <= self.tolerance
 
         return FaceMatch(
-            name=(self.known_identities[best_index].name if is_known else "Unknown"),
+            name=(
+                self.known_identities[best_index].name
+                if is_known
+                else "Unknown"
+            ),
             distance=best_distance,
             is_known=is_known,
         )

@@ -1,24 +1,101 @@
-"""Reliable real-time webcam capture, recognition, and attendance callbacks."""
+"""Reliable real-time webcam capture, stable recognition, and attendance."""
 
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Callable
 
 import cv2
 import numpy as np
 
-from app.recognition.engine import FaceRecognitionEngine
+from app.recognition.engine import FaceDetection, FaceRecognitionEngine
 
 logger = logging.getLogger(__name__)
 
 KNOWN_COLOR = (0, 200, 0)
 UNKNOWN_COLOR = (0, 0, 220)
+
 AttendanceCallback = Callable[[str], bool]
 
 
+def open_camera(camera_index: int) -> cv2.VideoCapture:
+    """Open a camera using the native macOS AVFoundation backend."""
+
+    if sys.platform == "darwin":
+        logger.info("Using macOS AVFoundation camera backend")
+        return cv2.VideoCapture(camera_index, cv2.CAP_AVFOUNDATION)
+
+    return cv2.VideoCapture(camera_index)
+
+
+class RecognitionStabilizer:
+    """Require consecutive matching observations per identity."""
+
+    def __init__(self, required_frames: int = 5) -> None:
+        if required_frames < 1:
+            raise ValueError("Required confirmation frames must be positive.")
+
+        self.required_frames = required_frames
+        self._consecutive_frames: dict[str, int] = {}
+
+    @property
+    def consecutive_frames(self) -> int:
+        """Return the highest current identity confirmation streak."""
+
+        return max(self._consecutive_frames.values(), default=0)
+
+    def progress_for(self, identity_name: str) -> int:
+        """Return the current confirmation streak for one identity."""
+
+        return self._consecutive_frames.get(identity_name, 0)
+
+    def reset(self, identity_name: str | None = None) -> None:
+        """Reset one identity or all tracked identities."""
+
+        if identity_name is None:
+            self._consecutive_frames.clear()
+        else:
+            self._consecutive_frames.pop(identity_name, None)
+
+    def update_many(self, identity_names: set[str]) -> set[str]:
+        """Update independent streaks and return identities now confirmed."""
+
+        normalized_names = {
+            name.strip()
+            for name in identity_names
+            if isinstance(name, str) and name.strip()
+        }
+
+        for tracked_name in list(self._consecutive_frames):
+            if tracked_name not in normalized_names:
+                self.reset(tracked_name)
+
+        confirmed_names: set[str] = set()
+
+        for name in normalized_names:
+            self._consecutive_frames[name] = (
+                self._consecutive_frames.get(name, 0) + 1
+            )
+
+            if self._consecutive_frames[name] >= self.required_frames:
+                confirmed_names.add(name)
+
+        return confirmed_names
+
+    def update(self, identity_name: str | None) -> bool:
+        """Compatibility interface for confirming a single identity."""
+
+        if identity_name is None or not identity_name.strip():
+            self.reset()
+            return False
+
+        confirmed = self.update_many({identity_name})
+        return identity_name.strip() in confirmed
+
+
 class WebcamRunner:
-    """Capture webcam frames and display recognized faces."""
+    """Capture webcam frames and confirm identities before attendance."""
 
     def __init__(
         self,
@@ -27,6 +104,7 @@ class WebcamRunner:
         window_name: str = "Face Attendance AI",
         capture_factory: Callable[[int], cv2.VideoCapture] | None = None,
         attendance_callback: AttendanceCallback | None = None,
+        confirmation_frames: int = 5,
     ) -> None:
         if camera_index < 0:
             raise ValueError("Camera index cannot be negative.")
@@ -37,12 +115,13 @@ class WebcamRunner:
         self.engine = engine
         self.camera_index = camera_index
         self.window_name = window_name
-        self.capture_factory = capture_factory or cv2.VideoCapture
+        self.capture_factory = capture_factory
         self.attendance_callback = attendance_callback
+        self.stabilizer = RecognitionStabilizer(confirmation_frames)
 
     @staticmethod
-    def _draw_detection(frame: np.ndarray, detection) -> None:
-        """Draw a color-coded bounding box and identity label."""
+    def _draw_detection(frame: np.ndarray, detection: FaceDetection) -> None:
+        """Draw identity and recognition confidence."""
 
         color = KNOWN_COLOR if detection.match.is_known else UNKNOWN_COLOR
 
@@ -88,8 +167,10 @@ class WebcamRunner:
 
         logger.info("Opening webcam device at index %d", self.camera_index)
 
+        factory = self.capture_factory or open_camera
+
         try:
-            capture = self.capture_factory(self.camera_index)
+            capture = factory(self.camera_index)
         except (cv2.error, OSError) as error:
             raise RuntimeError(
                 f"Unable to initialize webcam at index {self.camera_index}: {error}"
@@ -112,11 +193,15 @@ class WebcamRunner:
                 raise RuntimeError(
                     f"Unable to open webcam at index {self.camera_index}. "
                     f"Backend: {backend_name}. Check device availability, "
-                    "camera permissions, and whether another application "
-                    "is using the camera."
+                    f"camera permissions, and whether another application "
+                    f"is using the camera."
                 )
 
             logger.info("Webcam device %d opened successfully", self.camera_index)
+            logger.info(
+                "Recognition confirmation configured for %d consecutive frames",
+                self.stabilizer.required_frames,
+            )
 
             processed_frames = 0
             recorded_this_session: set[str] = set()
@@ -130,6 +215,7 @@ class WebcamRunner:
                         "Stopping capture.",
                         processed_frames,
                     )
+                    self.stabilizer.reset()
                     break
 
                 if (
@@ -143,6 +229,7 @@ class WebcamRunner:
                         "frame(s). Stopping capture.",
                         processed_frames,
                     )
+                    self.stabilizer.reset()
                     break
 
                 try:
@@ -153,20 +240,45 @@ class WebcamRunner:
 
                 detections = self.engine.recognize_frame(rgb_frame)
 
+                known_names = {
+                    detection.match.name.strip()
+                    for detection in detections
+                    if detection.match.is_known
+                    and isinstance(detection.match.name, str)
+                    and detection.match.name.strip()
+                }
+
+                confirmed_names = self.stabilizer.update_many(known_names)
+
+                for candidate_name in sorted(confirmed_names):
+                    identity_key = candidate_name.casefold()
+
+                    if (
+                        self.attendance_callback is not None
+                        and identity_key not in recorded_this_session
+                    ):
+                        self.attendance_callback(candidate_name)
+                        recorded_this_session.add(identity_key)
+
                 for detection in detections:
                     self._draw_detection(frame, detection)
 
-                    if (
-                        detection.match.is_known
-                        and self.attendance_callback is not None
-                    ):
-                        identity_key = detection.match.name.strip().casefold()
-
-                        if identity_key and identity_key not in recorded_this_session:
-                            # Preserve callback exceptions: attendance storage
-                            # failures must remain visible to the application.
-                            self.attendance_callback(detection.match.name)
-                            recorded_this_session.add(identity_key)
+                if self.stabilizer.consecutive_frames:
+                    progress = (
+                        f"Recognition confirmation: "
+                        f"{self.stabilizer.consecutive_frames}/"
+                        f"{self.stabilizer.required_frames}"
+                    )
+                    cv2.putText(
+                        frame,
+                        progress,
+                        (20, 35),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.65,
+                        KNOWN_COLOR,
+                        2,
+                        cv2.LINE_AA,
+                    )
 
                 try:
                     cv2.imshow(self.window_name, frame)

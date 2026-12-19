@@ -70,7 +70,9 @@ def test_matching_encoding_returns_known_identity(
 ) -> None:
     reference = np.zeros(128)
 
-    engine.known_identities = [KnownIdentity(name="Alice", encoding=reference)]
+    engine.known_identities = [
+        KnownIdentity(name="Alice", encoding=reference)
+    ]
 
     result = engine.identify(reference)
 
@@ -85,7 +87,9 @@ def test_distant_encoding_returns_unknown(
     reference = np.zeros(128)
     candidate = np.ones(128)
 
-    engine.known_identities = [KnownIdentity(name="Alice", encoding=reference)]
+    engine.known_identities = [
+        KnownIdentity(name="Alice", encoding=reference)
+    ]
 
     result = engine.identify(candidate)
 
@@ -114,3 +118,38 @@ def test_missing_enrollment_directory_raises(
 ) -> None:
     with pytest.raises(FileNotFoundError):
         engine.load_known_faces(tmp_path / "missing")
+
+
+def test_empty_enrollment_directory_loads_preview_only(
+    engine: FaceRecognitionEngine,
+    tmp_path,
+) -> None:
+    enrollment_directory = tmp_path / "known_faces"
+    enrollment_directory.mkdir()
+
+    count = engine.load_known_faces(enrollment_directory)
+
+    assert count == 0
+    assert engine.known_identities == []
+
+    result = engine.identify(np.zeros(128))
+
+    assert result.name == "Unknown"
+    assert result.is_known is False
+
+
+def test_empty_enrollment_directory_clears_previous_identities(
+    engine: FaceRecognitionEngine,
+    tmp_path,
+) -> None:
+    engine.known_identities = [
+        KnownIdentity(name="Alice", encoding=np.zeros(128))
+    ]
+
+    enrollment_directory = tmp_path / "known_faces"
+    enrollment_directory.mkdir()
+
+    count = engine.load_known_faces(enrollment_directory)
+
+    assert count == 0
+    assert engine.known_identities == []

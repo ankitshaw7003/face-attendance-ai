@@ -9,6 +9,8 @@ Real-time facial recognition and automated attendance tracking using Python, Ope
 - Euclidean-distance-based identity matching
 - Known and Unknown face classification
 - Real-time webcam recognition
+- Five-consecutive-frame identity confirmation to reduce transient false matches
+- macOS AVFoundation camera backend for native webcam access
 - Bounding-box and identity-label visualization
 - Automated CSV attendance recording
 - Duplicate attendance prevention during a session and per day
@@ -166,7 +168,7 @@ Activate your virtual environment, ensure enrollment images are present, and exe
 python -m app.main
 ```
 
-The application opens the webcam and displays recognized faces.
+The application opens the webcam and displays recognized faces. A known identity must be detected in five consecutive frames before attendance is triggered. This confirmation count is configurable through the `WebcamRunner` constructor. On macOS, the camera uses the AVFoundation backend.
 
 - Green box: known identity
 - Red box: unknown identity
