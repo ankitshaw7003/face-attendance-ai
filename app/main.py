@@ -6,7 +6,7 @@ import logging
 
 from app.attendance.recorder import AttendanceRecorder
 from app.camera.webcam_runner import WebcamRunner
-from app.core.config import PROJECT_ROOT, AppConfig
+from app.core.config import AppConfig
 from app.recognition.engine import FaceRecognitionEngine
 
 logging.basicConfig(
@@ -16,8 +16,6 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-ATTENDANCE_CSV_PATH = PROJECT_ROOT / "data" / "attendance" / "attendance.csv"
-
 
 def main() -> int:
     """Load known identities and run webcam recognition with attendance."""
@@ -26,7 +24,8 @@ def main() -> int:
         config = AppConfig.from_environment()
 
         logger.info("Starting Face Attendance AI")
-        logger.info("Loading registered faces from: %s", config.known_faces_dir)
+        logger.info("Registered faces: %s", config.known_faces_dir)
+        logger.info("Application data directory: %s", config.data_dir)
 
         engine = FaceRecognitionEngine(
             tolerance=config.tolerance,
@@ -34,11 +33,10 @@ def main() -> int:
         )
 
         identity_count = engine.load_known_faces(config.known_faces_dir)
-
         logger.info("Successfully loaded %d enrollment image(s).", identity_count)
 
-        recorder = AttendanceRecorder(ATTENDANCE_CSV_PATH)
-        logger.info("Attendance CSV: %s", ATTENDANCE_CSV_PATH)
+        recorder = AttendanceRecorder(config.attendance_csv_path)
+        logger.info("Attendance CSV: %s", config.attendance_csv_path)
 
         def record_attendance(name: str) -> bool:
             recorded = recorder.record(name)
@@ -58,7 +56,6 @@ def main() -> int:
         )
 
         logger.info("Starting webcam. Press Q to exit.")
-
         processed_frames = runner.run()
 
         logger.info(
@@ -68,7 +65,7 @@ def main() -> int:
 
         return 0
 
-    except (ValueError, FileNotFoundError, RuntimeError) as error:
+    except (ValueError, FileNotFoundError, RuntimeError, OSError) as error:
         logger.error("Application startup or runtime failure: %s", error)
         return 1
 
